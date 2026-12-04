@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="ParaOmniAgent: Towards Native Omnimodal Agent with Active Tool Use and Parallel Collaboration.">
+    <meta name="theme-color" content="#ffffff">
+    <meta property="og:title" content="ParaOmniAgent">
+    <meta property="og:description" content="Towards Native Omnimodal Agent with Active Tool Use and Parallel Collaboration">
+    <meta property="og:type" content="website">
+    <title>ParaOmniAgent — Active Tool Use and Parallel Collaboration</title>
+    <link rel="icon" type="image/webp" href="assets/logo.webp">
+    <link rel="stylesheet" href="styles.css">
+    <script src="script.js" defer></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="site-header">
+      <nav class="navigation" aria-label="On this page">
+        <div class="nav-links"><a href="#abstract">Abstract</a><a href="#motivation">Motivation</a><a href="#framework">Framework</a><a href="#results">Results</a><a href="#token-efficiency">Token Efficiency</a></div>
+      </nav>
+    </header>
+
+    <main id="main">
+      <section class="hero wide" aria-labelledby="paper-title">
+        <h1 id="paper-title"><span class="project-title"><img src="assets/logo.webp" alt="" width="84" height="84">ParaOmniAgent</span><span class="paper-title">Towards Native Omnimodal Agent<br> with Active Tool Use and Parallel Collaboration</span></h1>
+        <div class="authors" aria-label="Authors">
+          <span><a href="https://kd-tao.github.io/" target="_blank" rel="noopener">Keda Tao</a><sup>1,2,3,†,‡</sup></span><span><a href="https://patrick-tssn.github.io/" target="_blank" rel="noopener">Yuxuan Wang</a><sup>3,†</sup></span><span><a href="https://harryhsing.github.io/" target="_blank" rel="noopener">Zhenghao Xing</a><sup>4</sup></span><span>Minghao Han<sup>5,3,‡</sup></span><span><a href="https://kurt232.github.io/" target="_blank" rel="noopener">Wenjie Du</a><sup>2</sup></span>
+          <span>Qize Yang<sup>3</sup></span><span>Yunfei Chu<sup>3</sup></span><span>Yangze Li<sup>3</sup></span><span>Pheng-Ann Heng<sup>4</sup></span><span><a href="https://jxu-thu.github.io/" target="_blank" rel="noopener">Jin Xu</a><sup>3</sup></span><span><a href="https://huanwang.tech/" target="_blank" rel="noopener">Huan Wang</a><sup>2,*</sup></span>
+        </div>
+        <p class="affiliations"><span><sup>1</sup>Zhejiang University</span><span><sup>2</sup>Westlake University</span><span><sup>3</sup>Alibaba Token Hub, Alibaba Group</span><span><sup>4</sup>CUHK</span><span><sup>5</sup>Fudan University</span></p>
+        <p class="author-notes"><span>† Equal contribution</span><span>‡ Work done as an intern at Qwen Team, Alibaba Token Hub</span><span>* Corresponding author</span></p>
+        <div class="institution-logos" aria-label="Research institutions and teams">
+          <span class="institution-logo"><img src="assets/westlake-logo.png" alt="Westlake University" width="522" height="162"></span>
+          <span class="institution-logo"><img src="assets/zju-logo.png" alt="Zhejiang University" width="706" height="220"></span>
+          <span class="institution-logo"><img src="assets/encode-logo.svg" alt="ENCODE Lab" width="568" height="96"></span>
+          <span class="institution-logo"><img src="assets/qwen-logo.png" alt="Qwen" width="180" height="48"></span>
+          <span class="institution-logo"><img src="assets/cuhk-logo.png" alt="The Chinese University of Hong Kong" width="556" height="100"></span>
+          <span class="institution-logo"><img src="assets/fudan-logo.png" alt="Fudan University" width="222" height="64"></span>
+        </div>
+        <div class="resource-links" aria-label="Research resources">
+          <span class="resource unavailable"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h6"/></svg>Paper<span class="availability">Coming soon</span></span>
+          <a class="resource resource--primary" href="https://github.com/KD-TAO/ParaOmniAgent" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 7-5 5 5 5m8-10 5 5-5 5M14 4l-4 16"/></svg>Code</a>
+          <a class="resource" href="#citation"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5H4v8h6V5Zm0 8c0 4-2 6-5 6M21 5h-6v8h6V5Zm0 8c0 4-2 6-5 6"/></svg>BibTeX</a>
+          <a class="resource" href="https://westlake-encode-lab.github.io/" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3h7v7m0-7L10 14M21 14v7H3V3h7"/></svg>ENCODE Lab</a>
+          <a class="resource" href="https://qwen.ai/blog?id=qwen3.8-omni-flash" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3h7v7m0-7L10 14M21 14v7H3V3h7"/></svg>Qwen3.8-Omni Blog</a>
+        </div>
+      </section>
+
+      <figure class="teaser wide">
+        <a class="figure-link" href="assets/teaser.webp" data-figure-title="ParaOmniAgent overview" aria-label="Enlarge the paper teaser">
+          <img src="assets/teaser.webp" alt="Paper teaser comparing ParaOmniAgent with omnimodal models across benchmarks and reporting gains on video reasoning, temporal grounding, and audio-visual reasoning." width="2800" height="1001" fetchpriority="high">
+          <span class="image-hint"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg>View full size</span>
+        </a>
+        <figcaption><strong>Native omnimodal reasoning, with active tool use and parallel collaboration.</strong> ParaOmniAgent improves on the end-to-end baseline across video reasoning, temporal grounding, and short- and long-form audio-visual reasoning.</figcaption>
+      </figure>
+
+      <div class="demo-video wide">
+        <video width="1920" height="1080" autoplay loop muted playsinline controls preload="metadata" aria-label="ParaOmniAgent demonstration">
+          <source src="assets/paraomniagent-demo.mp4" type="video/mp4">
+          Your browser does not support embedded video.
+        </video>
+      </div>
+
+      <section class="reading-section wide" id="abstract" aria-labelledby="abstract-title">
+        <div class="section-label"><span class="section-marker" aria-hidden="true"></span><h2 id="abstract-title">Abstract</h2></div>
+        <div class="prose abstract-text">
+          <p>Long-form video understanding requires localizing and integrating sparse evidence within a constrained context budget, where passive perception offers limited flexibility for acquiring query-relevant observations. Although video agents inspired by “thinking with images” introduce interactive visual tools, many still rely on coarse initial frame scans to localize candidate regions, which has challenged the resolution of the fundamental trade-off between temporal coverage and sampling density.</p>
+          <p>To this end, we introduce <strong>ParaOmniAgent</strong>, a native omnimodal agent that synergizes active media exploration with parallel sub-agent delegation. ParaOmniAgent actively interrogates audio-visual streams, dynamically modulating sampling density and spatial resolution according to reasoning demands while retaining directly acquired raw media for cross-round reasoning. To alleviate the context memory bottleneck, we design a <strong>SubAgent</strong> tool that executes delegated subtasks in parallel within isolated contexts, guided by task-specific prompts from the main agent, and returns concise textual findings.</p>
+          <p>To operationalize this framework, we couple mixed agentic supervised fine-tuning with <strong>Joint Main–Sub Group Sequence Policy Optimization (JMS-GSPO)</strong>. By propagating trajectory-level advantages from the main agent, JMS-GSPO jointly optimizes main agent orchestration and sub-agent perception without requiring auxiliary subtask rewards. Extensive experiments demonstrate that ParaOmniAgent achieves state-of-the-art performance, consistently outperforming the agentic and static models. Compared with the end-to-end baseline, ParaOmniAgent delivers average absolute gains of 8.3, 16.2, 5.8, and 12.4 percentage points on the VQA, TG, AVQA, and L-AVQA tasks, respectively, while using fewer total tokens.</p>
+        </div>
+      </section>
+
+      <section class="motivation-section" id="motivation" aria-labelledby="motivation-title"><div class="wide motivation-layout">
+        <div class="motivation-heading"><p class="eyebrow">Motivation</p><h2 id="motivation-title">Learning <em>how to look</em><br>with native agentic model.</h2></div>
+        <div class="motivation-arguments">
+          <article><h3>Limitations Of Passive Perception</h3><p>Existing models predominantly rely on passive perception via predefined sampling or fixed-window streams, offering limited flexibility to adapt input acquisition to specific inference demands. Interactive visual agents often still depend on an initial sparse scan to determine “where to look,” leaving inference constrained by the trade-off between video length and sampling density.</p></article>
+          <article><h3>Information And Context Bottlenecks</h3><p>Decoupling reasoning from perception through modality-specific tools introduces an information bottleneck. Early explorations into fully active omnimodal agentic reasoning face a complementary constraint: finite context windows have difficulty accommodating multiple rounds of multimodal tokens, forcing reliance on text-based observations as an intermediate medium.</p></article>
+          <article class="motivation-answer"><h3>Native Perception With Parallel Collaboration</h3><p>Conditioned on the query and accumulated evidence, ParaOmniAgent actively selects whether to inspect video frames, attend to audio, or examine audio-visual clips. It retains directly acquired raw media observations for fine-grained analysis and cross-round evidence integration. The SubAgent tool alleviates the context bottleneck by executing independently tractable subtasks in parallel within isolated contexts and returning concise textual findings.</p></article>
+        </div>
+      </div></section>
+
+      <section class="figure-section wide" id="framework" aria-labelledby="framework-title">
+        <div class="section-heading"><p class="eyebrow">The framework</p><h2 id="framework-title">Explore actively. Collaborate in parallel.</h2></div>
+        <figure>
+          <a class="figure-link" href="assets/framework.webp" data-figure-title="ParaOmniAgent framework" aria-label="Enlarge the original framework figure"><img src="assets/framework.webp" alt="Original ParaOmniAgent framework. Cost-aware media access controls the segment, frame rate, and resolution. Perception tools return raw media; parallel SubAgent tools return text to the main agent's memory." width="2600" height="1038" loading="lazy"><span class="image-hint"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg>View full size</span></a>
+        </figure>
+        <div class="method-pair"><div><h3>Direct Perception</h3><p><code>Sample_Frames</code>, <code>Get_Audio</code>, and <code>Get_Clip</code> acquire raw evidence for fine-grained analysis across rounds.</p></div><div><h3>Parallel Delegation</h3><p>Task-specific prompts guide Frame, Audio, or Clip sub-agents. They share model parameters, while keeping their media contexts separate.</p></div></div>
+      </section>
+
+      <section class="training-section wide" aria-labelledby="training-title">
+        <div class="section-heading"><p class="eyebrow">Learning to orchestrate and perceive</p><h2 id="training-title">Joint Main–Sub Policy Optimization</h2><p>Mixed agentic SFT initializes both roles. JMS-GSPO then jointly refines them through task-level feedback.</p></div>
+        <figure><a class="figure-link" href="assets/training.webp" data-figure-title="JMS-GSPO training" aria-label="Enlarge the original training figure"><img src="assets/training.webp" alt="Original JMS-GSPO training diagram showing main-agent rollouts and selected sub-agent trajectories jointly updating a shared policy through inherited advantages." width="2600" height="692" loading="lazy"><span class="image-hint"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg>View full size</span></a></figure>
+      </section>
+
+      <section class="results-section wide" id="results" aria-labelledby="results-title">
+        <div class="section-heading"><p class="eyebrow">Evaluation</p><h2 id="results-title">From short clips to long-form video.</h2><p>Results across 10 benchmarks, compared with the Qwen3.5-Omni-Flash end-to-end baseline.</p></div>
+        <div class="result-group">
+          <h3>Audio-Visual Reasoning</h3>
+          <div class="table-scroll" role="region" aria-label="Audio-visual benchmark results" tabindex="0">
+            <table><thead><tr><th scope="col">Benchmark / setting</th><th scope="col">End-to-end</th><th scope="col">ParaOmni<wbr>Agent</th><th scope="col">Gain</th></tr></thead><tbody>
+              <tr><th scope="row">LVOmniBench<span class="benchmark-setting">Average accuracy</span></th><td>44.5</td><td class="result-ours">55.2</td><td class="result-gain">+10.7</td></tr>
+              <tr><th scope="row">VideoMME-V2<span class="benchmark-setting">Average accuracy</span></th><td>40.3</td><td class="result-ours">54.4</td><td class="result-gain">+14.1</td></tr>
+              <tr><th scope="row">VideoOdyssey-AV<span class="benchmark-setting">Average accuracy</span></th><td>48.0</td><td class="result-ours">60.5</td><td class="result-gain">+12.5</td></tr>
+              <tr><th scope="row">OmniVideoBench<span class="benchmark-setting">Overall accuracy</span></th><td>44.3</td><td class="result-ours">52.3</td><td class="result-gain">+8.0</td></tr>
+              <tr><th scope="row">WorldSense<span class="benchmark-setting">Average accuracy</span></th><td>56.9</td><td class="result-ours">59.1</td><td class="result-gain">+2.2</td></tr>
+              <tr><th scope="row">OmniCompass-AV<span class="benchmark-setting">MCQ · Text</span></th><td>65.8</td><td class="result-ours">72.5</td><td class="result-gain">+6.7</td></tr>
+              <tr><th scope="row">OmniCompass-AV<span class="benchmark-setting">MCQ · Text + Image</span></th><td>61.7</td><td class="result-ours">69.6</td><td class="result-gain">+7.9</td></tr>
+            </tbody></table>
+          </div>
+        </div>
+        <div class="result-group">
+          <h3>Video Reasoning</h3>
+          <div class="table-scroll" role="region" aria-label="Video benchmark results" tabindex="0">
+            <table><thead><tr><th scope="col">Benchmark / setting</th><th scope="col">End-to-end</th><th scope="col">ParaOmni<wbr>Agent</th><th scope="col">Gain</th></tr></thead><tbody>
+              <tr><th scope="row">VideoMME<span class="benchmark-setting">All videos</span></th><td>77.6</td><td class="result-ours">81.8</td><td class="result-gain">+4.2</td></tr>
+              <tr><th scope="row">LVBench<span class="benchmark-setting">Average accuracy</span></th><td>58.7</td><td class="result-ours">69.5</td><td class="result-gain">+10.8</td></tr>
+              <tr><th scope="row">VideoOdyssey-V<span class="benchmark-setting">Average accuracy</span></th><td>50.2</td><td class="result-ours">63.6</td><td class="result-gain">+13.4</td></tr>
+              <tr><th scope="row">VideoZeroBench<span class="benchmark-setting">Level 3</span></th><td>9.2</td><td class="result-ours">14.0</td><td class="result-gain">+4.8</td></tr>
+            </tbody></table>
+          </div>
+        </div>
+        <div class="result-group">
+          <h3>Temporal Grounding</h3>
+          <div class="table-scroll" role="region" aria-label="Temporal grounding results" tabindex="0">
+            <table><thead><tr><th scope="col">Benchmark / setting</th><th scope="col">End-to-end</th><th scope="col">ParaOmni<wbr>Agent</th><th scope="col">Gain</th></tr></thead><tbody>
+              <tr><th scope="row">OmniCompass-AV<span class="benchmark-setting">TG · Text</span></th><td>25.4</td><td class="result-ours">39.0</td><td class="result-gain">+13.6</td></tr>
+              <tr><th scope="row">OmniCompass-AV<span class="benchmark-setting">TG · Text + Image</span></th><td>21.9</td><td class="result-ours">40.8</td><td class="result-gain">+18.9</td></tr>
+            </tbody></table>
+          </div>
+        </div>
+
+        <section class="token-section" id="token-efficiency" aria-labelledby="token-title">
+          <div class="section-heading"><p class="eyebrow">Token efficiency</p><h2 id="token-title">Higher accuracy. Fewer total tokens.</h2><p>Total cost includes multimodal inputs, generated reasoning, and tool-call overhead across the main agent and all delegated sub-agents.</p></div>
+          <div class="token-highlights">
+            <article><h3>LVOmniBench</h3><p class="token-reduction">37.7<span>% fewer</span></p><p class="token-counts">199.6K → 124.4K tokens</p></article>
+            <article><h3>VideoMME-V2</h3><p class="token-reduction">50.4<span>% fewer</span></p><p class="token-counts">184.7K → 91.6K tokens</p></article>
+            <article><h3>LVBench</h3><p class="token-reduction">39.5<span>% fewer</span></p><p class="token-counts">199.4K → 120.7K tokens</p></article>
+          </div>
+          <div class="token-figures">
+            <figure><a class="figure-link" href="assets/tokens-long-av.webp" data-figure-title="Token Usage · Long Audio-Visual Reasoning" aria-label="Enlarge long audio-visual token usage"><img src="assets/tokens-long-av.webp" alt="Average tokens in thousands, baseline / all agents / main agent: LVOmniBench 199.6 / 124.4 / 62.7; VideoOdyssey-AV 235.0 / 159.3 / 60.7; VideoMME-V2 184.7 / 91.6 / 57.5." width="1800" height="1227" loading="lazy"><span class="image-hint"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg>View full size</span></a><figcaption>Long Audio-Visual Reasoning</figcaption></figure>
+            <figure><a class="figure-link" href="assets/tokens-av.webp" data-figure-title="Token Usage · Audio-Visual Reasoning" aria-label="Enlarge audio-visual token usage"><img src="assets/tokens-av.webp" alt="Average tokens in thousands, baseline / all agents / main agent: OmniVideoBench 118.5 / 64.3 / 46.1; OmniCompass 148.3 / 41.2 / 29.6; WorldSense 30.7 / 27.8 / 22.8." width="1800" height="1227" loading="lazy"><span class="image-hint"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg>View full size</span></a><figcaption>Audio-Visual Reasoning</figcaption></figure>
+            <figure><a class="figure-link" href="assets/tokens-video.webp" data-figure-title="Token Usage · Long Video Reasoning" aria-label="Enlarge long video token usage"><img src="assets/tokens-video.webp" alt="Average tokens in thousands, baseline / all agents / main agent: VideoOdyssey-V 235.8 / 165.8 / 65.1; VideoMME 133.0 / 55.5 / 28.7; LVBench 199.4 / 120.7 / 43.8." width="1800" height="1227" loading="lazy"><span class="image-hint"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg>View full size</span></a><figcaption>Long Video Reasoning</figcaption></figure>
+          </div>
+          <p class="token-note"><strong>All</strong> counts the main agent and every sub-agent; <strong>Main</strong> counts only the main agent. Original manuscript plots; token usage is shown in thousands.</p>
+        </section>
+      </section>
+
+      <section class="citation-section wide" id="citation" aria-labelledby="citation-title">
+        <div class="citation-heading"><h2 id="citation-title">BibTeX</h2></div>
+        <pre aria-label="Citation status">coming soon</pre>
+      </section>
+    </main>
+    <footer class="site-footer wide"><a class="wordmark" href="#main">ParaOmniAgent<span aria-hidden="true">.</span></a><a href="#main">Back to top</a></footer>
+    <dialog id="figure-dialog" aria-labelledby="dialog-title"><div class="dialog-toolbar"><h2 id="dialog-title">Paper figure</h2><div><button type="button" id="zoom-figure" aria-pressed="false">Zoom in</button><button type="button" id="close-figure" aria-label="Close figure">Close <span aria-hidden="true">×</span></button></div></div><div class="dialog-image" tabindex="0" role="region" aria-label="Figure viewport; use arrow keys to scroll when zoomed"><img id="dialog-figure" alt=""></div></dialog>
+  </body>
+</html>
