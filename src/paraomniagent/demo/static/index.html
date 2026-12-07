@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="color-scheme" content="light">
+  <title>ParaOmniAgent · Demo</title>
+  <link rel="icon" href="static/logo.png">
+  <link rel="stylesheet" href="static/app.css">
+  <script type="module" src="static/js/main.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="top">
+    <a class="brand" href="./" id="home-link">
+      <img class="brand-logo" src="static/logo.png" alt="" width="40" height="43">
+      <span class="brand-name">ParaOmniAgent</span>
+    </a>
+    <span class="brand-tag">Native omnimodal agent with active tool use and parallel collaboration</span>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <noscript><p class="banner warn">This demo needs JavaScript.</p></noscript>
+    <p class="banner error" id="boot-error" role="alert" hidden></p>
+
+    <!-- ───────────────────────── setup ───────────────────────── -->
+    <section id="setup" class="setup" aria-label="Run setup" hidden>
+      <form id="run-form" class="card form-card" novalidate>
+        <div class="field">
+          <span class="label" id="video-label">Video</span>
+          <label class="drop" id="drop" for="video-input">
+            <input type="file" id="video-input" name="video" class="visually-hidden" aria-labelledby="video-label" aria-describedby="video-hint">
+            <span class="drop-empty" id="drop-empty">
+              <span class="drop-title">Choose a video</span>
+              <span class="drop-sub">or drop it here</span>
+            </span>
+            <span class="drop-file" id="drop-file" hidden>
+              <span class="drop-name" id="drop-name"></span>
+              <span class="drop-meta mono" id="drop-meta"></span>
+            </span>
+          </label>
+          <span class="hint" id="video-hint"></span>
+          <video id="video-preview" class="preview" controls muted playsinline preload="metadata" hidden></video>
+        </div>
+
+        <div class="field">
+          <label class="label" for="question">Question</label>
+          <textarea id="question" name="question" rows="3" maxlength="2000" required placeholder="What does the speaker say right before the demo starts?"></textarea>
+          <span class="hint counter mono" id="question-count" aria-live="polite">0 / 2000</span>
+        </div>
+
+        <fieldset class="field">
+          <legend class="label">Answer format</legend>
+          <div class="seg" role="radiogroup" aria-label="Answer format">
+            <label class="seg-item"><input type="radio" name="answer-format" value="open" checked> <span>Open-ended</span></label>
+            <label class="seg-item"><input type="radio" name="answer-format" value="choice"> <span>Multiple choice</span></label>
+          </div>
+          <div id="options-block" class="options" hidden>
+            <ol id="options-list" class="options-list"></ol>
+            <button type="button" class="btn ghost small" id="add-option">Add option</button>
+            <span class="hint" id="options-hint">2 to 26 options, each up to 500 characters.</span>
+          </div>
+        </fieldset>
+
+        <p class="banner warn" id="key-missing" role="status" hidden></p>
+        <p class="banner error" id="form-error" role="alert" hidden></p>
+        <div class="progress" id="upload-progress" hidden>
+          <div class="progress-bar"><span id="upload-bar"></span></div>
+          <span class="progress-text mono" id="upload-text"></span>
+        </div>
+        <div class="actions">
+          <button type="submit" class="btn primary" id="run-button">Run the agent</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- ───────────────────────── run ───────────────────────── -->
+    <section id="run" class="run" aria-label="Agent run" hidden>
+      <div class="run-head">
+        <div class="run-q">
+          <h1 class="q-text" id="q-text"></h1>
+          <span class="len-pill mono" id="q-len" hidden></span>
+          <span class="len-pill model-pill" id="q-model" hidden></span>
+        </div>
+        <ol class="opts" id="q-opts" hidden></ol>
+        <div class="run-bar">
+          <span class="status" id="run-status" role="status" aria-live="polite"></span>
+          <span class="run-file" id="run-file"></span>
+          <span class="spacer"></span>
+          <button type="button" class="btn ghost small" id="cancel-button" hidden>Cancel run</button>
+          <button type="button" class="btn ghost small" id="json-button" hidden>Download JSON</button>
+          <button type="button" class="btn ghost small" id="zip-button" hidden>Export ZIP</button>
+          <button type="button" class="btn small" id="new-button">New run</button>
+        </div>
+        <div id="run-notices" class="notices" aria-live="polite"></div>
+      </div>
+
+      <div class="run-grid">
+        <div class="col-view">
+          <div class="card viewer" id="viewer">
+            <video id="source-video" class="source-video" controls playsinline preload="metadata"></video>
+          </div>
+        </div>
+
+        <div class="col-trace">
+          <div class="card trace">
+            <div class="trace-head">
+              <h2 class="card-title">Main agent</h2>
+              <button type="button" class="btn ghost small" id="follow-button" aria-pressed="true">Following live</button>
+            </div>
+            <div class="trace-scroll" id="trace-scroll">
+              <ol class="turns" id="turns"></ol>
+              <div class="answer-card" id="answer-card" hidden>
+                <span class="answer-lab">Answer</span>
+                <div class="answer-main">
+                  <span class="answer-letter mono" id="answer-letter" hidden></span>
+                  <div class="answer-body">
+                    <div class="answer-text" id="answer-text"></div>
+                    <button type="button" class="answer-toggle" id="answer-toggle" aria-expanded="false" aria-controls="answer-text" hidden>Show full answer</button>
+                  </div>
+                </div>
+                <p class="answer-note" id="answer-note" hidden></p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="214" height="28" viewBox="0 0 214 28" role="img" aria-label="Qwen3.8-Omni: Blog">
+  <title>Qwen3.8-Omni: Blog</title>
+  <path fill="#555" d="M0 0h160v28H0z"/>
+  <path fill="#6556e8" d="M160 0h54v28H160z"/>
+  <path d="m15 6 2.2 5.8L23 14l-5.8 2.2L15 22l-2.2-5.8L7 14l5.8-2.2z" fill="none" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"/>
+  <g fill="#fff" font-family="Verdana,DejaVu Sans,sans-serif" font-size="10" text-anchor="middle" letter-spacing="1">
+    <text x="96" y="18">QWEN3.8-OMNI</text>
+    <text x="187" y="18" font-weight="700">BLOG</text>
+  </g>
+</svg>
