@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import copy
 import ctypes
 import json
 import logging
@@ -45,12 +46,13 @@ from typing import TypeVar
 from ..config import ModelConfig
 from ..redact import Redactor
 from ..stopping import CANCELLED, TIME_LIMIT
-from ..trajectory.public import public_event, public_trajectory
+from ..trajectory.public import public_event, public_record, public_trajectory
 from ..trajectory.writer import TRAJECTORY_FORMAT
 from .budget import StorageFull, StoragePool
 from .replay import ReplayStore
 from .worker import (
     FRAME,
+    INTERNAL_CONTEXT_EVENT,
     MAX_FRAME_BYTES,
     STOP,
     ClientFactory,
@@ -192,7 +194,7 @@ class Ticket:
 
 
 class Run:
-    """The state of one run as the browser sees it."""
+    """The state of one run (single or multi-turn conversation) as the browser sees it."""
 
     def __init__(
         self,
@@ -203,31 +205,49 @@ class Run:
         options: list[str],
         deadline: float,
         max_bytes: int,
+        *,
+        video: Path | None = None,
+        question_style: str = "free",
+        reasoning_effort: str | None = None,
     ):
         self.id = run_id
         self.dir = directory
         # The worker's RunWriter puts trajectory.json and media/ here.
         self.out_dir = directory / run_id
+        self.video = video if video is not None else directory / "input.mp4"
         # Display only, and already free of the key: it never comes from the worker.
         self.video_name = video_name
         self.question = question
         self.options = options
+        self.question_style = question_style
+        self.reasoning_effort = reasoning_effort
+        self.turn_number = 1
+        self.active = True
+        self.current_question = question
+        self.current_options = list(options)
+        self.current_turn_start_idx = 0
         self.stop = threading.Event()
         self.deadline = deadline
         self.max_bytes = max_bytes
         self.started = time.monotonic()
         self.finished_at: float | None = None
-        # Why the server is ending the run: cancelled, time_limit or storage.
+        # Why the server is ending the current turn: cancelled, time_limit or storage.
         self.end_reason: str | None = None
         self.events: list[dict] = []
+        # Latest clean redacted conversation messages for follow-up turns (server-only).
+        self.messages: list[dict] | None = None
+        self.candidate_messages: list[dict] | None = None
+        # Public compact turn records accumulated across turns for multi-turn exports.
+        self.turns_history: list[dict] = []
+        self.meta_info: dict = {}
         # The worker's own "done", held until the server has confirmed it (see _finish).
         self.candidate: dict | None = None
-        # What the server will publish when the run is complete: final events and "done".
+        # What the server will publish when the turn is complete: final events and "done".
         self.final: tuple[list[dict], dict] | None = None
         # True once the run's files are being removed (see RunManager._evict_run).
         self.evicted = False
-        # True once a "done" event is stored; nothing is stored after it.
-        self.terminal = False
+        # True once the current turn's "done" event is stored; reset on a follow-up.
+        self.turn_terminal = False
         self._lock = threading.Lock()
         self._ended = threading.Event()
         self._waiters: set[tuple[asyncio.AbstractEventLoop, asyncio.Event]] = set()
@@ -237,7 +257,7 @@ class Run:
 
     @property
     def finished(self) -> bool:
-        return self.finished_at is not None
+        return (not self.active) and (self.finished_at is not None)
 
     @property
     def trajectory_path(self) -> Path:
@@ -246,27 +266,120 @@ class Run:
     def elapsed(self) -> float:
         return round(time.monotonic() - self.started, 3)
 
+    def current_turn_events(self) -> list[dict]:
+        with self._lock:
+            return list(self.events[self.current_turn_start_idx :])
+
+    def begin_followup(self, shown_question: str, deadline: float) -> dict | None:
+        """Transition a finished run into a new follow-up turn; returns a rollback snapshot."""
+        with self._lock:
+            if self.active or self.evicted:
+                return None
+            snapshot = {
+                "turn_number": self.turn_number,
+                "finished_at": self.finished_at,
+                "events_len": len(self.events),
+                "current_question": self.current_question,
+                "current_options": list(self.current_options),
+                "current_turn_start_idx": self.current_turn_start_idx,
+                "stop": self.stop,
+                "deadline": self.deadline,
+                "end_reason": self.end_reason,
+                "turn_terminal": self.turn_terminal,
+            }
+            self.turn_number += 1
+            self.active = True
+            self.finished_at = None
+            self.current_question = shown_question
+            self.current_options = []
+            self.current_turn_start_idx = len(self.events)
+            self.stop = threading.Event()
+            self.deadline = deadline
+            self.end_reason = None
+            self.candidate = None
+            self.candidate_messages = None
+            self.final = None
+            self.turn_terminal = False
+            self._ended.clear()
+            start_event = self.redactor(
+                {
+                    "type": "turn_start",
+                    "t": self.elapsed(),
+                    "turn": self.turn_number,
+                    "question": shown_question,
+                }
+            )
+            self.events.append(start_event)
+        self._notify()
+        return snapshot
+
+    def rollback_followup(self, snapshot: dict) -> None:
+        """Undo begin_followup if the follow-up worker could not be started."""
+        with self._lock:
+            self.turn_number = snapshot["turn_number"]
+            self.active = False
+            self.finished_at = snapshot["finished_at"]
+            del self.events[snapshot["events_len"] :]
+            self.current_question = snapshot["current_question"]
+            self.current_options = snapshot["current_options"]
+            self.current_turn_start_idx = snapshot["current_turn_start_idx"]
+            self.stop = snapshot["stop"]
+            self.deadline = snapshot["deadline"]
+            self.end_reason = snapshot["end_reason"]
+            self.candidate = None
+            self.candidate_messages = None
+            self.final = None
+            self.turn_terminal = snapshot["turn_terminal"]
+        self._ended.set()
+        self._notify()
+
     def push(self, event: dict) -> None:
         """Store a cleaned copy of a worker's event and wake the streams waiting for it.
 
         The worker's "done" is only kept as a candidate: the server sends the one
-        "done" after the run's processes are gone and its storage is checked.
+        "done" after the turn's processes are gone and its storage is checked.
+        Server-private context frames are never added to `events`.
         """
+        if event.get("type") == INTERNAL_CONTEXT_EVENT:
+            messages = event.get("messages")
+            if isinstance(messages, list):
+                clean_msgs = self.redactor(messages)
+                with self._lock:
+                    if not self.turn_terminal:
+                        self.candidate_messages = clean_msgs
+            return
         event = public_event(event, live=True)
-        if event.get("type") == "meta":
+        kind = event.get("type")
+        if kind == "meta":
             event["video"] = self.video_name
         clean = self.redactor(event)
         with self._lock:
-            if self.terminal or self.candidate is not None:
+            if self.turn_terminal or self.candidate is not None:
                 return
-            if clean.get("type") == "done":
+            turn = self.turn_number
+            if kind == "meta":
+                if turn == 1:
+                    for key in (
+                        "duration",
+                        "duration_hms",
+                        "has_audio",
+                        "answer_style",
+                        "question_style",
+                    ):
+                        if key in clean:
+                            self.meta_info[key] = clean[key]
+                else:
+                    # Follow-up turns already announced turn_start; drop duplicate video meta.
+                    return
+            clean["turn"] = turn
+            if kind == "done":
                 self.candidate = clean
                 return
             self.events.append(clean)
         self._notify()
 
     def complete(self, events: list[dict], done: dict) -> None:
-        """Publish the final events and the one "done", and mark the run finished, at once.
+        """Publish the final events and the one "done", and mark the turn finished, at once.
 
         Everything that decides what "done" says (persisting, storage, settling)
         has happened before; a viewer that sees "done" can download what it says.
@@ -275,13 +388,18 @@ class Run:
         """
         *clean, done = [self.redactor(public_event(e, live=True)) for e in [*events, done]]
         with self._lock:
-            if not self.terminal:
+            turn = self.turn_number
+            for item in clean:
+                item.setdefault("turn", turn)
+            done["turn"] = turn
+            if not self.turn_terminal:
                 if self.evicted or not self.trajectory_path.is_file():
                     # Removed to make room, or nothing could be kept: say so rather
                     # than let a download fail without a reason.
                     done["record"] = {**done["record"], "kept": False}
                 self.events += [*clean, done]
-                self.terminal = True
+                self.turn_terminal = True
+            self.active = False
             self.finished_at = time.monotonic()
         self._ended.set()
         self._notify()
@@ -491,6 +609,9 @@ class RunManager:
             [shown.text(option) for option in options],
             time.monotonic() + settings.max_run_seconds,
             max_bytes,
+            video=video,
+            question_style=question_style,
+            reasoning_effort=model.reasoning_effort,
         )
         payload = pickle.dumps(
             Job(
@@ -535,6 +656,102 @@ class RunManager:
             self._supervisors[run.id] = supervisor
         ticket.hand_over()
         return run
+
+    def followup(self, run_id: str, *, question: str, model: ModelConfig) -> tuple[Run, int]:
+        """Start a follow-up turn on an existing finished run, reusing its video and context."""
+        run = self.get(run_id)
+        if run is None:
+            raise Refused(404, "No such run.")
+        if run.evicted or not run.video.is_file():
+            raise Refused(410, "This session's video is no longer available. Start a new run.")
+        if run.active:
+            raise Refused(409, "Wait for the current turn to finish before asking a follow-up.")
+        if not self._enter():
+            raise Refused(503, "The demo is shutting down.")
+        if not self._slots.acquire(blocking=False):
+            self._leave()
+            raise Refused(429, "The demo is busy; try again in a minute.")
+
+        settings = self.settings
+        reserved = min(run.max_bytes, settings.max_run_bytes)
+        try:
+            reopened = self.run_pool.reopen(run.id, reserved)
+        except StorageFull:
+            self._slots.release()
+            self._leave()
+            raise Refused(503, "The demo's storage is full; try again later.") from None
+        if not reopened:
+            self._slots.release()
+            self._leave()
+            if run.active:
+                raise Refused(409, "Wait for the current turn to finish before asking a follow-up.")
+            raise Refused(410, "This session is no longer available. Start a new run.")
+
+        shown = Redactor([model.api_key])
+        shown_question = shown.text(question)
+        deadline = time.monotonic() + settings.max_run_seconds
+        if run.evicted or not run.video.is_file():
+            self.run_pool.finish(run.id, _tree_size(run.dir))
+            self._slots.release()
+            self._leave()
+            raise Refused(410, "This session's video is no longer available. Start a new run.")
+
+        snapshot = run.begin_followup(shown_question, deadline)
+        if snapshot is None:
+            self.run_pool.finish(run.id, _tree_size(run.dir))
+            self._slots.release()
+            self._leave()
+            if run.active:
+                raise Refused(409, "Wait for the current turn to finish before asking a follow-up.")
+            raise Refused(410, "This session is no longer available. Start a new run.")
+
+        remaining = max(0, run.max_bytes - _tree_size(run.dir) - RECEIPT_BYTES)
+        initial_messages = copy.deepcopy(run.messages) if run.messages else None
+        payload = pickle.dumps(
+            Job(
+                run_id=run.id,
+                directory=str(run.dir),
+                video=str(run.video),
+                question=question,
+                options=[],
+                question_style="free",
+                model=model,
+                deadline=deadline,
+                grace=settings.stop_grace_seconds,
+                max_output_bytes=remaining,
+                paths=run.paths,
+                client_factory=self.client_factory,
+                store_factory=self.store_factory,
+                initial_messages=initial_messages,
+                media_subdir=f"turn-{run.turn_number}",
+                exist_ok=True,
+            )
+        )
+        proc: subprocess.Popen | None = None
+        try:
+            with self._lock:
+                if self._closed:
+                    raise Refused(503, "The demo is shutting down.")
+            proc = _spawn_worker(run.dir)
+            supervisor = threading.Thread(
+                target=self._supervise,
+                args=(run, proc, [payload]),
+                name=f"demo-run-{run.id[:8]}-t{run.turn_number}",
+                daemon=True,
+            )
+            del payload
+            supervisor.start()
+        except BaseException:
+            if proc is not None:
+                _end_group(proc)
+            run.rollback_followup(snapshot)
+            self.run_pool.finish(run.id, _tree_size(run.dir))
+            self._slots.release()
+            self._leave()
+            raise
+        with self._lock:
+            self._supervisors[run.id] = supervisor
+        return run, run.turn_number
 
     def get(self, run_id: str) -> Run | None:
         if not valid_id(run_id):
@@ -617,20 +834,48 @@ class RunManager:
                 logger.error("demo run %s: finishing failed: %s", run.id, type(exc).__name__)
 
     def _persist(self, run: Run) -> None:
-        """Decide how the run ended, and make its trajectory say so within the run's share."""
+        """Decide how the current turn ended, update context & trajectory within the run's share."""
         if _tree_size(run.dir) > run.max_bytes:
             # However quickly it ended, a run over its share keeps nothing it wrote.
             run.end_reason = STORAGE
+            run.candidate_messages = None
             _empty(run.dir)
         if run.candidate is not None and run.end_reason != STORAGE:
-            # The worker finished the run and wrote its trajectory before sending this.
+            cand_record = run.candidate.get("record") or {}
+            # Only a clean turn promotes its conversation context for subsequent follow-ups.
+            if cand_record.get("status") == "clean" and run.candidate_messages:
+                run.messages = run.candidate_messages
+            run.candidate_messages = None
+            worker_record = _read_worker_record(run, cand_record)
+            turn_entry = _turn_entry(run, worker_record)
+            if run.turn_number == 1:
+                run.turns_history = [turn_entry]
+                # Worker already wrote the single-turn trajectory.json before sending done.
+                run.final = ([], run.candidate)
+                return
+            run.turns_history.append(turn_entry)
             run.final = ([], run.candidate)
+            try:
+                _write_multiturn_trajectory(run, worker_record)
+            except OSError as exc:
+                logger.error("demo run %s: no trajectory: %s", run.id, type(exc).__name__)
+                run.trajectory_path.unlink(missing_ok=True)
             return
+
+        run.candidate_messages = None
         record, events = _ending(run)
-        done = {"type": "done", "t": run.elapsed(), "record": record}
+        done = {"type": "done", "t": run.elapsed(), "turn": run.turn_number, "record": record}
         run.final = (events, done)
         try:
-            _write_record(run, record, events, done)
+            if run.turn_number == 1 or run.end_reason == STORAGE:
+                _write_record(run, record, events, done)
+                if run.end_reason != STORAGE:
+                    turn_record = _ending_turn_record(run, record, events)
+                    run.turns_history = [_turn_entry(run, turn_record)]
+            else:
+                turn_record = _ending_turn_record(run, record, events)
+                run.turns_history.append(_turn_entry(run, turn_record))
+                _write_multiturn_trajectory(run, turn_record)
         except OSError as exc:
             logger.error("demo run %s: no trajectory: %s", run.id, type(exc).__name__)
             run.trajectory_path.unlink(missing_ok=True)
@@ -648,7 +893,8 @@ class RunManager:
 
     def _run_exited(self, run: Run) -> None:
         with self._lock:
-            self._supervisors.pop(run.id, None)
+            if self._supervisors.get(run.id) is threading.current_thread():
+                self._supervisors.pop(run.id, None)
             closed = self._closed
         if closed:
             # The server closed while this run was still working; clean up now.
@@ -781,16 +1027,17 @@ def _settle(future: asyncio.Future, outcome: tuple) -> None:
 
 
 def _ending(run: Run) -> tuple[dict, list[dict]]:
-    """The record and final events for a run the worker did not finish."""
+    """The record and final events for a turn the worker did not finish."""
     reason = run.end_reason
+    turn_events = run.current_turn_events()
     record: dict = {"run_id": run.id}
     if reason in (CANCELLED, TIME_LIMIT):
         record["status"] = "cancelled"
         if reason == TIME_LIMIT:
             record["error"] = "the run reached its time limit"
         events = []
-        if not any(e.get("type") == "cancelled" for e in run.events):
-            rounds = [e["round"] for e in run.events if isinstance(e.get("round"), int)]
+        if not any(e.get("type") == "cancelled" for e in turn_events):
+            rounds = [e["round"] for e in turn_events if isinstance(e.get("round"), int)]
             events.append(
                 {"type": "cancelled", "t": run.elapsed(), "round": max(rounds, default=0),
                  "reason": reason}
@@ -806,6 +1053,61 @@ def _ending(run: Run) -> tuple[dict, list[dict]]:
     return record, events
 
 
+def _read_worker_record(run: Run, fallback: dict) -> dict:
+    try:
+        if run.trajectory_path.is_file():
+            doc = json.loads(run.trajectory_path.read_text(encoding="utf-8"))
+            if isinstance(doc.get("record"), dict):
+                return doc["record"]
+    except (OSError, ValueError):
+        pass
+    return dict(fallback)
+
+
+def _turn_entry(run: Run, record: dict) -> dict:
+    return {
+        "turn": run.turn_number,
+        "question": run.current_question,
+        "options": list(run.current_options),
+        "record": public_record(record),
+    }
+
+
+def _ending_turn_record(run: Run, record: dict, events: list[dict]) -> dict:
+    body = dict(record)
+    if "trajectory" not in body and run.end_reason != STORAGE:
+        steps = _trajectory_from_events([*run.current_turn_events(), *events])
+        if steps:
+            body["trajectory"] = steps
+    return public_record(body)
+
+
+def _write_multiturn_trajectory(run: Run, latest_record: dict) -> None:
+    """Write a compact multi-turn trajectory.json containing all turns within run.max_bytes."""
+    document: dict = {
+        "format": TRAJECTORY_FORMAT,
+        "id": run.id,
+        "video": run.video_name,
+        "question": run.question,
+        "options": list(run.options),
+        **run.meta_info,
+        "record": public_record(latest_record),
+        "turns": list(run.turns_history),
+    }
+    data = json.dumps(
+        run.redactor(public_trajectory(document)), ensure_ascii=False, indent=2
+    ).encode("utf-8")
+    existing = run.trajectory_path.stat().st_size if run.trajectory_path.is_file() else 0
+    if len(data) - existing > run.max_bytes - _tree_size(run.dir):
+        raise OSError("the multi-turn trajectory went over the run's storage")
+    run.out_dir.mkdir(parents=True, exist_ok=True)
+    tmp = run.trajectory_path.with_suffix(".json.tmp")
+    tmp.write_bytes(data)
+    os.replace(tmp, run.trajectory_path)
+    if _tree_size(run.dir) > run.max_bytes:
+        raise OSError("the multi-turn trajectory went over the run's storage")
+
+
 def _write_record(run: Run, record: dict, events: list[dict], done: dict) -> None:
     """Write the trajectory of a run the worker did not finish, within the run's share.
 
@@ -816,11 +1118,12 @@ def _write_record(run: Run, record: dict, events: list[dict], done: dict) -> Non
     go first. Raises OSError when nothing fits.
     """
     run.trajectory_path.unlink(missing_ok=True)  # a partial one from the worker is replaced
-    data = _encode(run, record, [*run.events, *events, done], complete=True)
+    turn_events = run.current_turn_events()
+    data = _encode(run, record, [*turn_events, *events, done], complete=True)
     if len(data) > run.max_bytes - _tree_size(run.dir):
         note = "only how the run ended was kept: its events did not fit its storage"
         record["error"] = f"{record['error']}; {note}" if record.get("error") else note
-        data = _encode(run, record, [*_endings(run.events), *events, done], complete=False)
+        data = _encode(run, record, [*_endings(turn_events), *events, done], complete=False)
         if len(data) > run.max_bytes - _tree_size(run.dir):
             _empty(run.dir)
         if len(data) > run.max_bytes - _tree_size(run.dir):

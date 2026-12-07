@@ -77,6 +77,24 @@ class StoragePool:
             evicted = self._evict()
         _call(evicted)
 
+    def reopen(self, key: str, nbytes: int) -> bool:
+        """Mark a finished entry live again holding `nbytes`.
+
+        Returns False if the entry is missing or already live; raises StorageFull
+        if making it live cannot fit even after evicting other finished entries.
+        """
+        with self._lock:
+            entry = self._entries.get(key)
+            if entry is None or entry.finished is None:
+                return False
+            if not self._fits(nbytes, 1):
+                raise StorageFull
+            entry.finished = None
+            entry.reserved = nbytes
+            evicted = self._evict()
+        _call(evicted)
+        return True
+
     def remove(self, key: str) -> None:
         """Forget an entry whose files are gone or about to be removed by its owner."""
         with self._lock:

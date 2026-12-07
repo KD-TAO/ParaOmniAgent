@@ -34,8 +34,9 @@ function needsSubClamp(text) {
 }
 
 export class Trace {
-  constructor(listNode) {
+  constructor(listNode, { idPrefix = 'turn' } = {}) {
     this.list = listNode;
+    this.idPrefix = idPrefix;
     this.nodes = new Map();       // round → {root, …}
     this.subExpanded = new Set(); // "round:index" keys manually expanded
     this.ended = false;
@@ -71,7 +72,7 @@ export class Trace {
     const no = el('span', 'turn-no', head, `Turn ${round}`);
     const chip = el('span', 'chip', head);
 
-    const thinkId = `turn-think-${round}`;
+    const thinkId = `${this.idPrefix}-think-${round}`;
     const thinkToggle = el('button', 'think-btn', head, 'Thinking ▸');
     thinkToggle.type = 'button';
     thinkToggle.setAttribute('aria-expanded', 'false');

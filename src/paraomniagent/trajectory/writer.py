@@ -29,14 +29,29 @@ def make_run_id(video: str, question: str) -> str:
 
 
 class RunWriter:
-    def __init__(self, output_dir: str | Path, run_id: str, budget: OutputBudget | None = None):
+    def __init__(
+        self,
+        output_dir: str | Path,
+        run_id: str,
+        budget: OutputBudget | None = None,
+        *,
+        media_subdir: str | None = None,
+        exist_ok: bool = False,
+    ):
         self.run_id = run_id
         self.dir = Path(output_dir) / run_id
-        self.media_dir = self.dir / "media"
-        # Never into an existing run's directory: FileExistsError instead.
+        base_media = self.dir / "media"
+        if media_subdir:
+            sub = Path(media_subdir)
+            if sub.is_absolute() or any(part in ("", ".", "..") for part in sub.parts):
+                raise ValueError(f"invalid media_subdir: {media_subdir!r}")
+            self.media_dir = base_media / sub
+        else:
+            self.media_dir = base_media
+        # Never into an existing run's directory unless explicitly asked (follow-up turns).
         Path(output_dir).mkdir(parents=True, exist_ok=True)
-        self.dir.mkdir()
-        self.media_dir.mkdir()
+        self.dir.mkdir(exist_ok=exist_ok)
+        self.media_dir.mkdir(parents=True, exist_ok=exist_ok)
         # Raises BudgetExceeded (an OSError) from write() when the trajectory does not fit.
         self.budget = budget
 

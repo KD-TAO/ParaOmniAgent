@@ -105,9 +105,25 @@ def public_event(event: dict, live: bool = False) -> dict:
     return clean
 
 
+def _public_turn(entry: dict) -> dict:
+    """One turn entry in a multi-turn trajectory document."""
+    clean = {
+        k: entry[k]
+        for k in ("turn", "question", "options", "answer_style", "question_style")
+        if k in entry
+    }
+    if isinstance(entry.get("record"), dict):
+        clean["record"] = public_record(entry["record"])
+    return clean
+
+
 def public_trajectory(document: dict) -> dict:
     """A compact trajectory document as it is saved and exported."""
     clean = {k: document[k] for k in _TRAJECTORY_FIELDS if k in document}
     if isinstance(document.get("record"), dict):
         clean["record"] = public_record(document["record"])
+    if isinstance(document.get("turns"), list):
+        clean["turns"] = [
+            _public_turn(item) if isinstance(item, dict) else item for item in document["turns"]
+        ]
     return clean

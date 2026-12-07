@@ -101,6 +101,18 @@
           <div class="card viewer" id="viewer">
             <video id="source-video" class="source-video" controls playsinline preload="metadata"></video>
           </div>
+          <form class="card followup-card" id="followup-form" novalidate hidden>
+            <div class="followup-head">
+              <label class="card-title followup-title" for="followup-input">Follow-up question</label>
+              <span class="hint counter mono followup-count" id="followup-count" aria-live="polite">0 / 2000</span>
+            </div>
+            <textarea id="followup-input" class="followup-input" rows="2" maxlength="2000" placeholder="Ask a follow-up about this video..."></textarea>
+            <div class="followup-foot">
+              <span class="hint followup-hint" id="followup-hint" role="status" aria-live="polite"></span>
+              <button type="submit" class="btn primary small" id="followup-send">Send</button>
+            </div>
+            <p class="banner error followup-error" id="followup-error" role="alert" hidden></p>
+          </form>
         </div>
 
         <div class="col-trace">
@@ -122,6 +134,7 @@
                 </div>
                 <p class="answer-note" id="answer-note" hidden></p>
               </div>
+              <div class="followups" id="followups"></div>
             </div>
           </div>
         </div>

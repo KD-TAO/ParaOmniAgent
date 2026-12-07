@@ -4,9 +4,12 @@ GET  /                               the page
 GET  /api/config                     what the page needs to know about this server
 POST /api/runs                       start a run (multipart: video, question, ...;
                                      uses DASHSCOPE_API_KEY or X-DashScope-API-Key)
+DELETE /api/runs/{id}                release a finished run's files
 GET  /api/runs/{id}/events           the run's events as server-sent events
-POST /api/runs/{id}/cancel           stop the run
+POST /api/runs/{id}/followup         ask a follow-up question on an existing run
+POST /api/runs/{id}/cancel           stop the current turn
 GET  /api/runs/{id}/trajectory       the finished trajectory, without local paths
+GET  /api/runs/{id}/video            the run's uploaded source video
 POST /api/replays                    upload a trajectory.json or a run zip
 GET  /api/replays/{id}               the uploaded trajectory
 GET  /api/{runs|replays}/{id}/media/{path}   a frame, audio segment or clip
@@ -59,6 +62,14 @@ _FORM_OVERHEAD = 1 << 20
 _MAX_OPTIONS = 26
 _MAX_OPTION_CHARS = 500
 _PROBE_SECONDS = 60.0
+_VIDEO_TYPES = {
+    ".mp4": "video/mp4",
+    ".m4v": "video/x-m4v",
+    ".mov": "video/quicktime",
+    ".mkv": "video/x-matroska",
+    ".webm": "video/webm",
+    ".avi": "video/x-msvideo",
+}
 
 logger = logging.getLogger(__name__)
 
@@ -123,6 +134,23 @@ def _error(status: int, message: str) -> JSONResponse:
 def _declared_too_large(request: Request, limit: int) -> bool:
     declared = request.headers.get("content-length")
     return bool(declared and declared.isdigit() and int(declared) > limit)
+
+
+async def _read_json_object(request: Request, limit: int) -> dict:
+    if _declared_too_large(request, limit):
+        raise FormError("The request body is too large.", status=413)
+    buf = bytearray()
+    async for chunk in request.stream():
+        buf += chunk
+        if len(buf) > limit:
+            raise FormError("The request body is too large.", status=413)
+    try:
+        parsed = json.loads(buf.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError) as exc:
+        raise FormError("Send a JSON body with a question.") from exc
+    if not isinstance(parsed, dict):
+        raise FormError("Send a JSON body with a question.")
+    return parsed
 
 
 def _options(form: Form) -> list[str]:
@@ -211,6 +239,7 @@ def create_app(
                 "max_upload_mb": settings.max_upload_mb,
                 "max_duration_min": settings.max_duration_min,
                 "max_replay_mb": settings.max_replay_mb,
+                "max_question_chars": settings.max_question_chars,
                 "video_suffixes": list(VIDEO_SUFFIXES),
                 "question_styles": list(QUESTION_STYLES),
                 "reasoning_efforts": list(REASONING_EFFORTS),
@@ -327,8 +356,12 @@ def create_app(
             seen = start
             while True:
                 batch, finished = run.snapshot(seen)
+                last_index = batch[-1][0] if batch else -1
                 for index, event in batch:
-                    data = json.dumps(event, ensure_ascii=False)
+                    payload = event
+                    if event.get("type") == "done" and (index < last_index or not finished):
+                        payload = {**event, "more": True}
+                    data = json.dumps(payload, ensure_ascii=False)
                     yield f"id: {index}\nevent: {event['type']}\ndata: {data}\n\n".encode()
                     seen = index + 1
                 if finished and not batch:
@@ -338,6 +371,43 @@ def create_app(
 
         headers = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
         return StreamingResponse(stream(), media_type="text/event-stream", headers=headers)
+
+    async def followup_run(request: Request) -> Response:
+        if manager.closed:
+            return _error(503, "The demo is shutting down.")
+        api_key = request.headers.get(KEY_HEADER, "").strip() or server_key()
+        if not api_key:
+            return _error(400, "Set DASHSCOPE_API_KEY in your environment or .env file.")
+        limit = settings.max_question_chars * 4 + 4096
+        try:
+            body = await _read_json_object(request, limit)
+        except FormError as exc:
+            return _error(exc.status, str(exc))
+        raw_q = body.get("question")
+        question = raw_q.strip() if isinstance(raw_q, str) else ""
+        if not question or len(question) > settings.max_question_chars:
+            return _error(400, f"Ask a question of 1 to {settings.max_question_chars} characters.")
+        run_id = request.path_params["run_id"]
+        existing = manager.get(run_id)
+        if existing is None:
+            return _error(404, "No such run.")
+        effort = existing.reasoning_effort
+        model = ModelConfig(api_key=api_key, **({"reasoning_effort": effort} if effort else {}))
+        try:
+            run, turn_number = manager.followup(run_id, question=question, model=model)
+        except Refused as refused:
+            return _error(refused.status, refused.message)
+        except Exception as exc:
+            logger.error("demo: could not start a follow-up: %s", type(exc).__name__)
+            return _error(500, "The server could not start the follow-up.")
+        return JSONResponse({"run_id": run.id, "turn": turn_number}, status_code=201)
+
+    async def run_video(request: Request) -> Response:
+        run = manager.get(request.path_params["run_id"])
+        if run is None or run.evicted or not run.video.is_file() or run.video.is_symlink():
+            return _error(404, "No such video.")
+        mime = _VIDEO_TYPES.get(run.video.suffix.lower(), "application/octet-stream")
+        return FileResponse(run.video, media_type=mime)
 
     async def cancel_run(request: Request) -> Response:
         run = manager.get(request.path_params["run_id"])
@@ -495,8 +565,10 @@ def create_app(
         Route("/api/runs", start_run, methods=["POST"]),
         Route("/api/runs/{run_id:str}", delete_run, methods=["DELETE"]),
         Route("/api/runs/{run_id:str}/events", run_events),
+        Route("/api/runs/{run_id:str}/followup", followup_run, methods=["POST"]),
         Route("/api/runs/{run_id:str}/cancel", cancel_run, methods=["POST"]),
         Route("/api/runs/{run_id:str}/trajectory", run_trajectory),
+        Route("/api/runs/{run_id:str}/video", run_video),
         Route("/api/replays", upload_replay, methods=["POST"]),
         Route("/api/replays/{replay_id:str}", get_replay),
         Route(f"/api/{kinds}/{{item_id:str}}/media/{{path:path}}", media),

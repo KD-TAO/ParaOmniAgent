@@ -146,6 +146,7 @@ paraomniagent demo
 Then open `http://127.0.0.1:7860`:
 
 - Reads `DASHSCOPE_API_KEY` from your environment or `.env`.
+- Supports multi-turn follow-up questions below the video while preserving prior conversation and multimodal context.
 - Supports downloading `trajectory.json` or a `.zip` with extracted media.
 - Cleans up extracted media automatically; pass `--keep-media` to keep files on disk (`paraomniagent demo --help` for port and upload limits).
 

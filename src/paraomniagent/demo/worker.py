@@ -38,6 +38,8 @@ logger = logging.getLogger(__name__)
 FRAME = struct.Struct(">I")
 MAX_FRAME_BYTES = 32 << 20
 STOP = b"stop\n"
+# Server-private event carrying redacted conversation history for follow-ups.
+INTERNAL_CONTEXT_EVENT = "_context"
 
 ClientFactory = Callable[[ModelConfig], ChatClient]
 StoreFactory = Callable[[ModelConfig], MediaStore]
@@ -74,6 +76,10 @@ class Job:
     paths: dict[str, str]
     client_factory: ClientFactory = dashscope_client
     store_factory: StoreFactory = dashscope_store
+    # Optional prior conversation history and isolated media subdir for follow-up turns.
+    initial_messages: list[dict] | None = None
+    media_subdir: str | None = None
+    exist_ok: bool = False
 
 
 def encode(message: dict) -> bytes:
@@ -158,7 +164,7 @@ def main() -> int:
             listeners=[channel.send],
             redactor=Redactor(paths=job.paths, hide_paths=True),
         )
-        agent.run(
+        result = agent.run(
             job.video,
             job.question,
             job.options or None,
@@ -166,7 +172,12 @@ def main() -> int:
             question_style=job.question_style,
             stop=stop,
             deadline=job.deadline,
+            initial_messages=job.initial_messages,
+            media_subdir=job.media_subdir,
+            exist_ok=job.exist_ok,
         )
+        if result.record.status == "clean" and result.messages:
+            channel.send({"type": INTERNAL_CONTEXT_EVENT, "messages": result.messages})
         return 0
     except BaseException as exc:
         # Only the type: a message could quote the key or a local path.

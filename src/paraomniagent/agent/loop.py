@@ -14,6 +14,7 @@ run can be cancelled between rounds and before a turn's tools run.
 
 from __future__ import annotations
 
+import copy
 import logging
 import shutil
 import string
@@ -21,7 +22,7 @@ import threading
 import traceback
 from collections.abc import Iterable, Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import NoReturn
 
@@ -61,6 +62,7 @@ logger = logging.getLogger(__name__)
 class RunResult:
     record: RunRecord
     trajectory_path: Path
+    messages: list[dict] = field(default_factory=list, repr=False, compare=False)
 
 
 class _StopRun(Exception):
@@ -95,11 +97,20 @@ class OmniAgent:
         question_style: str = "free",
         stop: threading.Event | None = None,
         deadline: float | None = None,
+        *,
+        initial_messages: Sequence[dict] | None = None,
+        media_subdir: str | None = None,
+        exist_ok: bool = False,
     ) -> RunResult:
         """Answer `question` about `video`; multiple-choice when `options` are given.
 
         question_style poses a question without options: "free" (the user's text
         as written), or the evaluation templates "open" and "temporal".
+        When `initial_messages` is non-empty, `question` is appended as a follow-up
+        user message on top of a copy of that history, preserving prior media and
+        assistant turns without repeating the system prompt. `media_subdir` places
+        newly extracted media under `media/<media_subdir>/` so follow-up turns do
+        not overwrite earlier media files.
         Setting `stop` cancels the run, and `deadline` (a time.monotonic() value)
         limits it; either ends it with status "cancelled". Model requests and their
         retries, media extraction retries and sub-agents check both before starting;
@@ -113,7 +124,11 @@ class OmniAgent:
         limit = self.config.max_output_bytes
         budget = OutputBudget(limit) if limit is not None else None
         writer = RunWriter(
-            self.config.output_dir, run_id or make_run_id(video, question), budget=budget
+            self.config.output_dir,
+            run_id or make_run_id(video, question),
+            budget=budget,
+            media_subdir=media_subdir,
+            exist_ok=exist_ok,
         )
         session = _Session(
             self,
@@ -124,6 +139,7 @@ class OmniAgent:
             writer,
             question_style,
             StopToken(stop, deadline),
+            initial_messages=initial_messages,
         )
         try:
             session.execute()
@@ -146,6 +162,8 @@ class _Session:
         writer: RunWriter,
         question_style: str = "free",
         stop: StopToken | None = None,
+        *,
+        initial_messages: Sequence[dict] | None = None,
     ):
         self.agent = agent
         self.client = agent.client
@@ -161,6 +179,8 @@ class _Session:
         self.question_style = "mcq" if options else question_style
         self.writer = writer
         self.stop = stop or StopToken()
+        self.initial_messages = copy.deepcopy(list(initial_messages)) if initial_messages else None
+        self.messages: list[dict] = []
         self.redactor = (agent.redactor or Redactor()).with_secret(self.model.api_key)
         self.events = EventLog(agent.listeners, redact=self.redactor)
         self.record = RunRecord(run_id=writer.run_id)
@@ -195,17 +215,22 @@ class _Session:
     # ── run ──────────────────────────────────────────────────────────────
 
     def execute(self) -> None:
-        user = build_question_prompt(
-            self.question_style,
-            self.info.duration,
-            self.info.has_audio is not False,
-            self.question,
-            self.options,
-        )
-        messages: list[dict] = [
-            {"role": "system", "content": system_prompt()},
-            {"role": "user", "content": user},
-        ]
+        if self.initial_messages:
+            messages = copy.deepcopy(self.initial_messages)
+            messages.append({"role": "user", "content": self.question})
+        else:
+            user = build_question_prompt(
+                self.question_style,
+                self.info.duration,
+                self.info.has_audio is not False,
+                self.question,
+                self.options,
+            )
+            messages = [
+                {"role": "system", "content": system_prompt()},
+                {"role": "user", "content": user},
+            ]
+        self.messages = messages
         self.events.emit(
             "meta",
             run_id=self.record.run_id,
@@ -246,7 +271,7 @@ class _Session:
             self.events.emit("done", record=self.record.to_dict())
             raise
         self.events.publish(done)
-        return RunResult(self.record, path)
+        return RunResult(self.record, path, messages=self.redactor(copy.deepcopy(self.messages)))
 
     def _loop(self, messages: list[dict]) -> None:
         for round_index in range(self.config.max_rounds):
@@ -289,6 +314,7 @@ class _Session:
             self.stop.check()
 
         if not turn.tool_calls:
+            messages.append(turn.to_assistant_message(self.config.keep_reasoning))
             self._finish_with_answer(turn, number, round_record)
             return True
 

@@ -214,16 +214,30 @@ input::placeholder, textarea::placeholder { color: var(--faint); }
 .notice.error { background: var(--err-t); color: var(--err); }
 
 .run-grid { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 20px; margin-top: 14px; align-items: start; }
-.col-view, .col-trace { display: grid; gap: 20px; min-width: 0; }
-.col-view { position: sticky; top: 18px; align-self: start; }
+.col-view { display: grid; gap: 14px; min-width: 0; position: sticky; top: 18px; align-self: start; }
+.col-trace { display: grid; gap: 20px; min-width: 0; }
 
 /* viewer */
-.viewer { padding: 14px; overflow: hidden; }
+.viewer { padding: 12px; overflow: hidden; }
 .source-video {
   display: block; width: 100%;
-  max-height: clamp(340px, calc(100vh - 210px), 560px);
+  max-height: clamp(210px, calc(100vh - 385px), 420px);
   background: #0D0D0F; border-radius: 12px;
 }
+
+/* follow-up composer */
+.followup-card { padding: 12px 14px; display: grid; gap: 8px; }
+.followup-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.followup-title { margin: 0; }
+.followup-count { margin: 0; font-size: 12px; }
+.followup-input {
+  min-height: 56px; max-height: 112px; padding: 8px 11px;
+  font-size: 14.5px; line-height: 1.45; resize: vertical;
+}
+.followup-input:disabled { background: var(--tint); color: var(--muted); cursor: not-allowed; }
+.followup-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.followup-hint { margin: 0; font-size: 12.5px; color: var(--muted); }
+.followup-error { margin: 2px 0 0; padding: 8px 12px; font-size: 13.5px; }
 
 /* trace */
 .trace {
@@ -380,10 +394,47 @@ input::placeholder, textarea::placeholder { color: var(--faint); }
 .answer-card.is-flagged { background: var(--warn-t); border-color: #EBD9BB; }
 .answer-card.is-flagged .answer-lab, .answer-card.is-flagged .answer-letter { color: var(--warn); }
 
+/* multi-turn follow-up sections in trace */
+.followups { display: grid; gap: 16px; }
+.followups:not(:empty) { margin-top: 16px; }
+.followup-exchange {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  display: grid;
+  gap: 10px;
+}
+.followup-divider {
+  display: grid;
+  gap: 6px;
+  padding: 10px 13px;
+  border-radius: 12px;
+  background: var(--tint);
+  border: 1px solid var(--line2);
+}
+.followup-badge {
+  justify-self: start;
+  font: 600 11.5px/1 var(--sans);
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--sub);
+  background: var(--sub-t);
+  border-radius: 999px;
+  padding: 4px 10px;
+}
+.followup-question {
+  font: 500 15px/1.45 var(--sans);
+  color: var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.exchange-notices { display: grid; gap: 8px; }
+.followup-exchange .answer-card { margin-top: 2px; }
+
 /* ── narrow screens ─────────────────────────────────────────────────── */
 @media (max-width: 1100px) {
   .run-grid { grid-template-columns: minmax(0, 1fr); }
   .col-view { position: static; }
+  .source-video { max-height: clamp(220px, 46vh, 420px); }
   .trace { height: auto; overflow: visible; min-height: 320px; }
   .trace-scroll { flex: none; overflow-y: visible; padding-right: 0; }
 }

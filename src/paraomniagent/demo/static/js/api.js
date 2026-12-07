@@ -98,6 +98,22 @@ export async function cancelRun(runId) {
   return response.json();
 }
 
+export async function sendFollowup(runId, { question, apiKey, keyHeader = KEY_HEADER_DEFAULT }) {
+  const headers = { 'content-type': 'application/json', accept: 'application/json' };
+  if (apiKey) headers[keyHeader] = apiKey;
+  const response = await fetch(`api/runs/${encodeURIComponent(runId)}/followup`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ question }),
+  });
+  if (!response.ok) throw await readError(response, 'The follow-up could not be started.');
+  return response.json();
+}
+
+export function videoUrl(runId) {
+  return `api/runs/${encodeURIComponent(runId)}/video`;
+}
+
 export function releaseRun(runId) {
   fetch(`api/runs/${encodeURIComponent(runId)}`, { method: 'DELETE', keepalive: true })
     .catch(() => {});
@@ -147,8 +163,8 @@ export async function getPeaks(kind, id, file, count) {
  * stream is closed explicitly, which is what stops EventSource from reopening it.
  */
 export function openEvents(runId, { onEvent, onState, after = -1 } = {}) {
-  const TYPES = ['meta', 'think', 'tool_start', 'tool_result', 'tool_blocked', 'turn_rejected',
-    'agent_start', 'agent_done', 'round', 'answer', 'cancelled', 'error', 'done'];
+  const TYPES = ['meta', 'turn_start', 'think', 'tool_start', 'tool_result', 'tool_blocked',
+    'turn_rejected', 'agent_start', 'agent_done', 'round', 'answer', 'cancelled', 'error', 'done'];
   let source = null;
   let lastId = after;
   let closed = false;
@@ -179,8 +195,8 @@ export function openEvents(runId, { onEvent, onState, after = -1 } = {}) {
     }
     if (!payload || typeof payload !== 'object') return;
     failures = 0;
-    onEvent(payload);
-    if (payload.type === 'done') {
+    onEvent(payload, Number.isFinite(id) ? id : lastId);
+    if (payload.type === 'done' && !payload.more) {
       close();
       state('ended');
     }

@@ -234,3 +234,80 @@ export class RunState {
     return this.meta && Number.isFinite(Number(this.meta.duration)) ? Number(this.meta.duration) : 0;
   }
 }
+
+/**
+ * Multi-turn conversation state: one RunState per user Q&A exchange (Turn 1,
+ * Follow-up 1, Follow-up 2, ...) while sharing top-level video metadata and
+ * aggregating media files across every turn for export.
+ */
+export class ConversationState {
+  constructor() {
+    this.meta = null;
+    this.exchanges = new Map();     // turnNumber (1, 2, ...) -> {turn, question, state, finished}
+    this.exchangeOrder = [];
+    this.activeTurn = 1;
+    this.ensureExchange(1, '');
+  }
+
+  ensureExchange(turnNumber, question = '') {
+    const key = Math.max(1, Number(turnNumber) || 1);
+    let ex = this.exchanges.get(key);
+    if (!ex) {
+      ex = { turn: key, question: question || '', state: new RunState(), finished: false };
+      if (this.meta) ex.state.meta = this.meta;
+      this.exchanges.set(key, ex);
+      this.exchangeOrder.push(key);
+    } else if (question && !ex.question) {
+      ex.question = question;
+    }
+    return ex;
+  }
+
+  get exchangeList() {
+    return this.exchangeOrder.map((turn) => this.exchanges.get(turn));
+  }
+
+  get latestExchange() {
+    return this.exchanges.get(this.exchangeOrder[this.exchangeOrder.length - 1]);
+  }
+
+  apply(event) {
+    const type = event && event.type;
+    if (type === 'meta') {
+      this.meta = event;
+      const first = this.ensureExchange(1, typeof event.question === 'string' ? event.question : '');
+      first.state.apply(event);
+      this.activeTurn = 1;
+      return { turn: 1, touched: [], created: false };
+    }
+    if (type === 'turn_start') {
+      const turnNo = Math.max(2, Number(event.turn) || this.exchangeOrder.length + 1);
+      const existed = this.exchanges.has(turnNo);
+      const question = typeof event.question === 'string' ? event.question : '';
+      const ex = this.ensureExchange(turnNo, question);
+      if (question) ex.question = question;
+      ex.finished = false;
+      this.activeTurn = turnNo;
+      return { turn: turnNo, touched: [], created: !existed };
+    }
+    const turnNo = Number(event && event.turn) || this.activeTurn || 1;
+    const existed = this.exchanges.has(turnNo);
+    const ex = this.ensureExchange(turnNo, '');
+    this.activeTurn = turnNo;
+    const touched = ex.state.apply(event);
+    if (type === 'done') ex.finished = true;
+    return { turn: turnNo, touched, created: !existed };
+  }
+
+  allFiles() {
+    const files = [];
+    for (const ex of this.exchangeList) {
+      for (const file of ex.state.allFiles()) files.push(file);
+    }
+    return [...new Set(files)];
+  }
+
+  get duration() {
+    return this.meta && Number.isFinite(Number(this.meta.duration)) ? Number(this.meta.duration) : 0;
+  }
+}
