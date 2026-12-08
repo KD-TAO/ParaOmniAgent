@@ -24,7 +24,7 @@ Qize Yang<sup>3</sup> · Yunfei Chu<sup>3</sup> · Yangze Li<sup>3</sup> · Phen
 
 <p align="center">
   <a href="https://kd-tao.github.io/ParaOmniAgent/"><img src="assets/badge-webpage.svg" alt="WebPage: Live" height="28"></a>
-  <img src="assets/badge-paper.svg" alt="Paper: Coming soon" height="28">
+  <a href="https://arxiv.org/abs/2612.10424"><img src="assets/badge-paper.svg" alt="Paper: arXiv" height="28"></a>
   <a href="#web-demo"><img src="assets/badge-web-demo.svg" alt="Web Demo: Local" height="28"></a>
   <a href="https://qwen.ai/blog?id=qwen3.8-omni-flash"><img src="assets/badge-qwen-blog.svg" alt="Qwen3.8-Omni Blog" height="28"></a>
 </p>
@@ -42,6 +42,7 @@ Qize Yang<sup>3</sup> · Yunfei Chu<sup>3</sup> · Yangze Li<sup>3</sup> · Phen
 
 ## 🔥 News
 
+- **`2026.12.08`** 📄 Our paper is now available on [arXiv](https://arxiv.org/abs/2612.10424)!
 - **`2026.12.07`** 🌟 We are excited to open-source the ParaOmniAgent harness (CLI, Python API, and local [Web Demo](#web-demo)) and launch our [Project Page](https://kd-tao.github.io/ParaOmniAgent/)!
 
 [![ParaOmniAgent teaser: benchmark comparisons and gains across four task categories.](assets/teaser.svg)](assets/teaser.svg)
@@ -163,7 +164,16 @@ Then open `http://127.0.0.1:7860`:
 
 ## 📚 Citation
 
-Coming soon.
+If you find ParaOmniAgent useful in your research, please consider citing our paper:
+
+```bibtex
+@article{tao2026paraomniagent,
+  title={ParaOmniAgent: Towards Native Omnimodal Agent with Active Tool Use and Parallel Collaboration},
+  author={Tao, Keda and Wang, Yuxuan and Xing, Zhenghao and Han, Minghao and Du, Wenjie and Yang, Qize and Chu, Yunfei and Li, Yangze and Heng, Pheng-Ann and Xu, Jin and Wang, Huan},
+  journal={arXiv preprint arXiv:2612.10424},
+  year={2026}
+}
+```
 
 <a id="license"></a>
 
