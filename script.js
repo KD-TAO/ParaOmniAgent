@@ -34,6 +34,37 @@ document.querySelector("#close-figure").addEventListener("click", () => {
   figure_dialog.close();
 });
 
+const copy_button = document.querySelector("#copy-bibtex");
+const bibtex_code = document.querySelector("#bibtex-code");
+if (copy_button && bibtex_code) {
+  let copy_timer = null;
+  copy_button.addEventListener("click", async () => {
+    const text = bibtex_code.textContent;
+    let copied = false;
+    try {
+      await navigator.clipboard.writeText(text);
+      copied = true;
+    } catch {
+      const helper = document.createElement("textarea");
+      helper.value = text;
+      helper.setAttribute("readonly", "");
+      helper.style.position = "fixed";
+      helper.style.opacity = "0";
+      document.body.appendChild(helper);
+      helper.select();
+      copied = document.execCommand("copy");
+      document.body.removeChild(helper);
+    }
+    copy_button.textContent = copied ? "Copied" : "Copy failed";
+    copy_button.dataset.copied = copied ? "true" : "false";
+    clearTimeout(copy_timer);
+    copy_timer = setTimeout(() => {
+      copy_button.textContent = "Copy";
+      delete copy_button.dataset.copied;
+    }, 1800);
+  });
+}
+
 const navigation_links = [...document.querySelectorAll(".nav-links a")];
 const navigation_sections = navigation_links.map((link) => document.querySelector(link.hash));
 let navigation_frame = null;

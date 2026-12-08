@@ -129,8 +129,11 @@ tbody tr:last-child > * { border-bottom: 0; }
 .token-figures .figure-link { padding: 6px; }
 .token-figures figcaption { margin-top: 12px; font-size: .875rem; font-weight: 500; color: var(--body); }
 .citation-section { border-top: 1px solid var(--rule); padding-top: 48px; padding-bottom: 56px; }
-.citation-heading { display: flex; align-items: center; justify-content: space-between; }
+.citation-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .citation-heading h2 { font-size: 2rem; }
+.copy-button { border: 1px solid #e0d7ed; background: #f6f3fa; color: #5d4388; min-height: 38px; padding: 7px 14px; font-size: .875rem; border-radius: 10px; white-space: nowrap; transition: background-color .2s, border-color .2s, color .2s; }
+.copy-button:hover, .copy-button:focus-visible { background: #ede6f7; border-color: #c7b4df; color: #4d3277; }
+.copy-button[data-copied="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
 pre { margin: 22px 0 0; padding: 24px 28px; overflow-x: auto; border: 1px solid var(--rule); border-radius: var(--radius); color: #5e5668; background: #f7f6f9; font-size: .8125rem; line-height: 1.8; tab-size: 2; }
 code { font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace; }
 .site-footer { display: flex; justify-content: space-between; align-items: center; gap: 20px; padding-block: 30px; border-top: 1px solid var(--rule); }
@@ -234,7 +237,7 @@ body:has(#figure-dialog[open]) { overflow: hidden; }
   a.resource:hover, a.resource:active { transform: none; }
 }
 @media print {
-  .site-header, .resource-links, .image-hint, .site-footer, #figure-dialog { display: none; }
+  .site-header, .resource-links, .image-hint, .copy-button, .site-footer, #figure-dialog { display: none; }
   .wide { width: 100%; }
   .hero, .reading-section, .motivation-section, .figure-section, .training-section, .results-section, .citation-section { padding-block: 20px; }
   figure, tr { break-inside: avoid; }
